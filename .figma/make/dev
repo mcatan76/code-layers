@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+exec python3 - "${PORT:-3000}" <<'PY'
+import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+root = Path.cwd().resolve()
+
+class StaticHandler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = Path(self.translate_path(self.path)).resolve()
+        if not path.is_relative_to(root) or any(part.startswith('.') for part in path.relative_to(root).parts):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
+with ThreadingHTTPServer(('0.0.0.0', int(sys.argv[1])), StaticHandler) as server:
+    server.serve_forever()
+PY
